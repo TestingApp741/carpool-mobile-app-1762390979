@@ -1,0 +1,284 @@
+<header role="banner" aria-label="Carpool Application Smoke Test">
+  <h1>Carpool App Smoke Test</h1>
+  <p>Quickly verify backend and frontend integration status.</p>
+</header>
+
+<main role="main" aria-live="polite" aria-atomic="true">
+  <section aria-labelledby="api-tests-heading" id="api-tests" tabindex="-1">
+    <h2 id="api-tests-heading">API Endpoint Tests</h2>
+    <ul id="test-list" role="list" aria-live="polite" aria-relevant="additions">
+      <li id="test-status" aria-live="polite">Initializing tests...</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="ui-tests-heading" id="ui-tests" tabindex="-1">
+    <h2 id="ui-tests-heading">UI Rendering Check</h2>
+    <p id="ui-status" aria-live="polite">Loading UI components...</p>
+  </section>
+</main>
+
+<footer role="contentinfo" aria-label="Smoke Test Footer">
+  <button id="run-tests" type="button" aria-describedby="run-tests-desc">Run Smoke Tests</button>
+  <p id="run-tests-desc" class="visually-hidden">Click to start smoke tests for backend API and UI rendering</p>
+  <p id="last-run" aria-live="polite" aria-atomic="true"></p>
+</footer>
+
+<style>
+  :root {
+    --color-success: #2e7d32;
+    --color-fail: #c62828;
+    --color-pending: #f9a825;
+    --color-bg: #f5f5f5;
+    --color-text: #212121;
+    --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen,
+      Ubuntu, Cantarell, "Open Sans", "Helvetica Neue", sans-serif;
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font-family);
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    line-height: 1.5;
+    padding: 1rem;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  header, main, footer {
+    max-width: 600px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  header h1 {
+    font-size: 1.75rem;
+    margin-bottom: 0.25rem;
+  }
+
+  header p {
+    margin-top: 0;
+    color: #555;
+  }
+
+  h2 {
+    font-size: 1.25rem;
+    margin-top: 1.5rem;
+    margin-bottom: 0.5rem;
+  }
+
+  ul#test-list {
+    list-style: none;
+    padding-left: 0;
+    margin-top: 0;
+  }
+
+  ul#test-list li {
+    padding: 0.5rem 0.75rem;
+    border-radius: 4px;
+    margin-bottom: 0.5rem;
+    font-weight: 600;
+  }
+
+  ul#test-list li.pending {
+    background-color: var(--color-pending);
+    color: #fff;
+  }
+
+  ul#test-list li.success {
+    background-color: var(--color-success);
+    color: #fff;
+  }
+
+  ul#test-list li.fail {
+    background-color: var(--color-fail);
+    color: #fff;
+  }
+
+  #ui-status {
+    padding: 0.5rem 0.75rem;
+    border-radius: 4px;
+    background-color: var(--color-pending);
+    color: #fff;
+    font-weight: 600;
+    max-width: 100%;
+    word-wrap: break-word;
+  }
+
+  footer {
+    margin-top: auto;
+    padding-top: 1rem;
+    border-top: 1px solid #ccc;
+    text-align: center;
+  }
+
+  button#run-tests {
+    background-color: #1976d2;
+    border: none;
+    color: white;
+    padding: 0.6rem 1.2rem;
+    font-size: 1rem;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background-color 0.2s ease-in-out;
+  }
+
+  button#run-tests:hover,
+  button#run-tests:focus {
+    background-color: #1565c0;
+    outline: none;
+  }
+
+  button#run-tests:disabled {
+    background-color: #90caf9;
+    cursor: not-allowed;
+  }
+
+  #last-run {
+    margin-top: 0.75rem;
+    font-size: 0.875rem;
+    color: #555;
+  }
+
+  .visually-hidden {
+    position: absolute !important;
+    height: 1px; width: 1px;
+    overflow: hidden;
+    clip: rect(1px, 1px, 1px, 1px);
+    white-space: nowrap;
+  }
+</style>
+
+<script>
+  (() => {
+    'use strict';
+
+    const config = {
+      apiBaseUrl: '', // empty means relative to current origin
+      endpoints: [
+        { name: 'Health Check', path: '/api/health' },
+        { name: 'User Authentication Status', path: '/api/auth/status' },
+        { name: 'Profile Info', path: '/api/profile' },
+        { name: 'Ride Matching', path: '/api/rides/match' },
+        { name: 'Carpool Groups', path: '/api/groups' },
+        { name: 'Notifications', path: '/api/notifications' }
+      ],
+      timeoutMs: 7000
+    };
+
+    const testListEl = document.getElementById('test-list');
+    const uiStatusEl = document.getElementById('ui-status');
+    const runTestsBtn = document.getElementById('run-tests');
+    const lastRunEl = document.getElementById('last-run');
+
+    function createTestItem(name) {
+      const li = document.createElement('li');
+      li.textContent = `${name}: Pending...`;
+      li.className = 'pending';
+      li.setAttribute('aria-live', 'polite');
+      return li;
+    }
+
+    function updateTestItem(li, status, message) {
+      li.className = status === 'success' ? 'success' : 'fail';
+      li.textContent = `${li.textContent.split(':')[0]}: ${message}`;
+    }
+
+    function fetchWithTimeout(resource, options = {}) {
+      const { timeout = config.timeoutMs } = options;
+
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          reject(new Error('Request timed out'));
+        }, timeout);
+
+        fetch(resource, options)
+          .then(response => {
+            clearTimeout(timer);
+            resolve(response);
+          })
+          .catch(err => {
+            clearTimeout(timer);
+            reject(err);
+          });
+      });
+    }
+
+    async function runApiTest(endpoint) {
+      const url = config.apiBaseUrl + endpoint.path;
+      try {
+        const response = await fetchWithTimeout(url, { credentials: 'same-origin' });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status} ${response.statusText}`);
+        }
+        // Try to parse JSON to confirm valid response
+        await response.json();
+        return { success: true };
+      } catch (error) {
+        return { success: false, error: error.message };
+      }
+    }
+
+    async function runAllTests() {
+      runTestsBtn.disabled = true;
+      lastRunEl.textContent = '';
+      uiStatusEl.textContent = 'Checking UI rendering...';
+      uiStatusEl.className = 'pending';
+
+      // Clear previous test items
+      testListEl.innerHTML = '';
+
+      // Create test items
+      const testItems = config.endpoints.map(ep => {
+        const li = createTestItem(ep.name);
+        testListEl.appendChild(li);
+        return { endpoint: ep, element: li };
+      });
+
+      // Run API tests sequentially to avoid overload and for clearer logs
+      for (const testItem of testItems) {
+        updateTestItem(testItem.element, 'pending', 'Testing...');
+        const result = await runApiTest(testItem.endpoint);
+        if (result.success) {
+          updateTestItem(testItem.element, 'success', 'Success');
+        } else {
+          updateTestItem(testItem.element, 'fail', `Failed: ${result.error}`);
+        }
+      }
+
+      // UI rendering check: simple test to confirm main elements exist and are visible
+      try {
+        const mainEl = document.querySelector('main');
+        if (!mainEl || mainEl.offsetParent === null) {
+          throw new Error('Main content not visible');
+        }
+        uiStatusEl.textContent = 'UI components rendered successfully.';
+        uiStatusEl.className = 'success';
+      } catch (err) {
+        uiStatusEl.textContent = `UI rendering issue: ${err.message}`;
+        uiStatusEl.className = 'fail';
+      }
+
+      const now = new Date();
+      lastRunEl.textContent = `Last test run: ${now.toLocaleString()}`;
+      runTestsBtn.disabled = false;
+      runTestsBtn.focus();
+    }
+
+    runTestsBtn.addEventListener('click', () => {
+      runAllTests().catch(err => {
+        // Global error fallback
+        alert('Unexpected error during smoke tests: ' + err.message);
+        runTestsBtn.disabled = false;
+      });
+    });
+
+    // Auto-run tests on page load after DOM ready
+    window.addEventListener('load', () => {
+      runAllTests().catch(() => {
+        // Ignore errors on initial load, user can retry manually
+      });
+    });
+  })();
+</script>
